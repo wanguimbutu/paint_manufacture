@@ -29,6 +29,13 @@ from frappe.utils import flt, nowdate
 
 from erpnext.manufacturing.doctype.work_order.work_order import WorkOrder
 
+from paint_manufacture.paint_manufacture.production_utils import (
+	apply_sku_rates,
+	get_production_settings,
+	get_stock_qty,
+	make_packaging_batches,
+)
+
 
 def _g(doc, field, default=None):
 	"""Safe getattr for custom fields that may not exist yet."""
@@ -173,13 +180,25 @@ class CustomWorkOrder(WorkOrder):
 			self.skip_transfer = 1
 
 	def _pm_calculate_base_used(self):
+		"""
+		New base drawn from WIP = litres packed − litres of blended bulk.
+		Blended bulk (leftover / quarantined paint added as an Additional
+		Material with "Blended Bulk" ticked) fills part of the containers.
+		"""
 		total = 0.0
 		for row in (_g(self, "pm_packaging_items") or []):
 			used = flt(row.container_size_litres) * flt(row.packed_qty)
 			row.base_qty_used = used
 			total += used
 		if hasattr(self, "pm_total_base_used"):
-			self.pm_total_base_used = total
+			self.pm_total_base_used = max(total - self._pm_blended_bulk_qty(), 0)
+
+	def _pm_blended_bulk_qty(self):
+		return sum(
+			flt(r.qty) * (flt(_g(r, "conversion_factor", 1)) or 1)
+			for r in (_g(self, "pm_additional_materials") or [])
+			if _g(r, "is_blended_bulk")
+		)
 
 	def _pm_calculate_remaining(self):
 		if hasattr(self, "pm_remaining_base_qty"):
@@ -234,6 +253,16 @@ class CustomWorkOrder(WorkOrder):
 			)
 		if not (_g(self, "pm_packaging_items") or []):
 			frappe.throw(_("Please add at least one row in Packaging Items before completing."))
+		packed = sum(
+			flt(r.container_size_litres) * flt(r.packed_qty) for r in (_g(self, "pm_packaging_items") or [])
+		)
+		blended = self._pm_blended_bulk_qty()
+		if blended > packed + 1e-9:
+			frappe.throw(
+				_("Blended bulk ({0}) is more than the total litres packed ({1}). Reduce the blended qty or pack more.").format(
+					blended, packed
+				)
+			)
 		existing_se = _g(self, "pm_paint_stock_entry")
 		if existing_se:
 			frappe.throw(
@@ -303,43 +332,8 @@ class CustomWorkOrder(WorkOrder):
 		return se.name
 
 	def _pm_make_packaging_batches(self):
-		"""
-		For each packaged SKU that is batch-tracked and has a Description (the
-		colour produced), create a Batch named "<description>-<Work Order>-<date>"
-		and set it on the row. Rows that already have a Batch No keep it. Batch
-		names are unique, so a repeat within the same order/day gets -2, -3….
-		"""
-		for row in (_g(self, "pm_packaging_items") or []):
-			desc = (_g(row, "description") or "").strip()
-			if not desc or _g(row, "batch_no") or not row.finished_item:
-				continue
-			if not frappe.db.get_value("Item", row.finished_item, "has_batch_no"):
-				continue
-
-			# e.g. "Sky Blue-MFG-WO-2026-00012-01-12-2026" (British DD-MM-YYYY)
-			prod_date = frappe.utils.getdate(nowdate()).strftime("%d-%m-%Y")
-			base_id = f"{desc}-{self.name}-{prod_date}"
-			batch_id, n = base_id, 1
-			while frappe.db.exists("Batch", batch_id):
-				n += 1
-				batch_id = f"{base_id}-{n}"
-
-			batch = frappe.get_doc(
-				{
-					"doctype": "Batch",
-					"batch_id": batch_id,
-					"item": row.finished_item,
-					"description": desc,
-					"manufacturing_date": nowdate(),
-					"reference_doctype": "Work Order",
-					"reference_name": self.name,
-				}
-			)
-			batch.flags.ignore_permissions = True
-			batch.insert()
-
-			row.batch_no = batch.name
-			row.db_set("batch_no", batch.name)
+		"""Batches for packaged SKUs, named "<colour>-<pack size>L-<Work Order>-<DD-MM-YYYY>"."""
+		make_packaging_batches(_g(self, "pm_packaging_items") or [], "Work Order", self.name)
 
 	def _pm_make_stock_entry(self):
 		"""
@@ -364,10 +358,14 @@ class CustomWorkOrder(WorkOrder):
 		# 1. Base paint consumed from WIP (only what was used for packaging).
 		# bom_no on this row makes validate_for_manufacture=True so ERPNext
 		# correctly applies Manufacture-specific warehouse rules for all rows.
+		# Paint content (base + additional/blended materials) is shared across
+		# SKUs by litres; each SKU also carries its own packaging cost.
+		paint_rows, sku_groups = [], []
+
 		base_used = flt(_g(self, "pm_total_base_used", 0))
 		if base_used > 0 and self.production_item and wip_wh:
 			base_uom = frappe.db.get_value("Item", self.production_item, "stock_uom") or "L"
-			se.append(
+			paint_rows.append(se.append(
 				"items",
 				{
 					"item_code": self.production_item,
@@ -380,13 +378,13 @@ class CustomWorkOrder(WorkOrder):
 					"is_finished_item": 0,
 					"bom_no": self.bom_no,
 				},
-			)
+			))
 
 		# 2. Additional materials consumed from source warehouse
 		for row in (_g(self, "pm_additional_materials") or []):
 			if not flt(row.qty):
 				continue
-			se.append(
+			paint_rows.append(se.append(
 				"items",
 				{
 					"item_code": row.item_code,
@@ -398,16 +396,17 @@ class CustomWorkOrder(WorkOrder):
 					"batch_no": _g(row, "batch_no"),
 					"is_finished_item": 0,
 				},
-			)
+			))
 
 		# 3. Packaging materials + finished goods per packaged SKU
 		for row in (_g(self, "pm_packaging_items") or []):
 			if not flt(row.packed_qty):
 				continue
 
+			pkg_row = None
 			if _g(row, "packaging_material"):
 				pkg_qty = flt(_g(row, "packaging_qty", 0)) or flt(row.packed_qty)
-				se.append(
+				pkg_row = se.append(
 					"items",
 					{
 						"item_code": row.packaging_material,
@@ -432,9 +431,13 @@ class CustomWorkOrder(WorkOrder):
 			}
 			if _g(row, "description"):
 				fg_row["description"] = row.description
-			se.append("items", fg_row)
+			litres = flt(row.container_size_litres) * flt(row.packed_qty)
+			sku_groups.append((se.append("items", fg_row), pkg_row, litres))
 
 		se.flags.ignore_permissions = True
+		se.save()  # first save: ERPNext fills outgoing rates from the ledger
+		# Value each pack size by its own litres + packaging, not a flat per-unit rate.
+		apply_sku_rates(se, paint_rows, sku_groups)
 		se.save()
 		se.submit()
 		return se.name
@@ -544,3 +547,149 @@ def _get_wo_batch(doc):
 		{"reference_doctype": "Work Order", "reference_name": doc.name, "item": doc.production_item},
 		"name",
 	)
+
+
+# ---------------------------------------------------------------------------
+# Losses, quarantine and filling from existing bulk
+# ---------------------------------------------------------------------------
+
+def _bulk_uom(doc):
+	return frappe.db.get_value("Item", doc.production_item, "stock_uom")
+
+
+@frappe.whitelist()
+def make_production_loss(source_name, target_doc=None, args=None):
+	"""
+	Pre-filled PM Production Loss for a paint Work Order.
+	- Failed Batch (Mixing): the BOM raw materials, from their source warehouses.
+	- Bulk Write-off: the base batch's balance in the WIP warehouse.
+	"""
+	args = frappe.parse_json(args) or {}
+	wo = frappe.get_doc("Work Order", source_name)
+	loss_type = args.get("loss_type") or "Bulk Write-off"
+
+	loss = frappe.new_doc("PM Production Loss")
+	loss.company = wo.company
+	loss.work_order = wo.name
+	loss.loss_type = loss_type
+
+	if loss_type == "Failed Batch (Mixing)":
+		loss.close_work_order = 1
+		for item in wo.required_items or []:
+			if not flt(item.required_qty):
+				continue
+			loss.append(
+				"items",
+				{
+					"item_code": item.item_code,
+					"item_name": item.item_name,
+					"warehouse": item.source_warehouse or wo.source_warehouse,
+					"qty": flt(item.required_qty),
+					"stock_uom": item.stock_uom,
+				},
+			)
+	else:
+		warehouse = args.get("warehouse") or wo.wip_warehouse
+		batch = _g(wo, "pm_base_batch_no")
+		loss.append(
+			"items",
+			{
+				"item_code": wo.production_item,
+				"item_name": wo.item_name,
+				"batch_no": batch,
+				"warehouse": warehouse,
+				"qty": get_stock_qty(wo.production_item, warehouse, batch),
+				"stock_uom": _bulk_uom(wo),
+			},
+		)
+	return loss
+
+
+@frappe.whitelist()
+def make_filling_order(source_name, target_doc=None, args=None):
+	"""Pre-filled PM Filling Order to pack this Work Order's leftover bulk."""
+	args = frappe.parse_json(args) or {}
+	wo = frappe.get_doc("Work Order", source_name)
+	warehouse = args.get("warehouse") or wo.wip_warehouse
+	batch = _g(wo, "pm_base_batch_no")
+
+	fo = frappe.new_doc("PM Filling Order")
+	fo.company = wo.company
+	fo.work_order = wo.name
+	fo.bulk_item = wo.production_item
+	fo.bulk_item_name = wo.item_name
+	fo.bulk_batch = batch
+	fo.source_warehouse = warehouse
+	fo.available_qty = get_stock_qty(wo.production_item, warehouse, batch)
+	fo.fg_warehouse = wo.fg_warehouse
+	fo.packaging_warehouse = wo.source_warehouse
+	return fo
+
+
+@frappe.whitelist()
+def pm_move_bulk_to_quarantine(work_order, qty, remarks=None):
+	"""Material Transfer of off-spec bulk from WIP to the quarantine warehouse."""
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("write")
+	quarantine = get_production_settings().quarantine_warehouse
+	if not quarantine:
+		frappe.throw(_("Set the Quarantine Warehouse in PM Production Settings first."))
+	if frappe.db.get_value("Warehouse", quarantine, "company") != wo.company:
+		frappe.throw(_("Quarantine Warehouse {0} does not belong to {1}.").format(quarantine, wo.company))
+
+	qty = flt(qty)
+	batch = _g(wo, "pm_base_batch_no")
+	available = get_stock_qty(wo.production_item, wo.wip_warehouse, batch)
+	if qty <= 0 or qty > available + 1e-9:
+		frappe.throw(_("Qty must be between 0 and the {0} available in {1}.").format(available, wo.wip_warehouse))
+
+	uom = _bulk_uom(wo)
+	se = frappe.new_doc("Stock Entry")
+	se.stock_entry_type = "Material Transfer"
+	se.purpose = "Material Transfer"
+	se.company = wo.company
+	se.remarks = _("Quarantine bulk from {0}{1}").format(wo.name, f": {remarks}" if remarks else "")
+	se.append(
+		"items",
+		{
+			"item_code": wo.production_item,
+			"qty": qty,
+			"uom": uom,
+			"stock_uom": uom,
+			"conversion_factor": 1,
+			"s_warehouse": wo.wip_warehouse,
+			"t_warehouse": quarantine,
+			"batch_no": batch,
+			"use_serial_batch_fields": 1 if batch else 0,
+		},
+	)
+	se.flags.ignore_permissions = True
+	se.save()
+	se.submit()
+	frappe.msgprint(
+		_("{0} moved to {1}. Stock Entry {2}.").format(qty, quarantine, frappe.utils.get_link_to_form("Stock Entry", se.name)),
+		alert=True,
+	)
+	return se.name
+
+
+@frappe.whitelist()
+def pm_get_bulk_balance(work_order):
+	"""Where this Work Order's bulk (base batch) currently sits: [{warehouse, qty}]."""
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("read")
+	batch = _g(wo, "pm_base_batch_no")
+	quarantine = get_production_settings().quarantine_warehouse
+	out = []
+	for wh in [wo.wip_warehouse, quarantine]:
+		if wh and wh not in [o["warehouse"] for o in out]:
+			qty = get_stock_qty(wo.production_item, wh, batch)
+			if qty:
+				out.append({"warehouse": wh, "qty": qty, "is_quarantine": wh == quarantine})
+	return {"batch": batch, "uom": _bulk_uom(wo), "balances": out, "quarantine_warehouse": quarantine}
+
+
+@frappe.whitelist()
+def pm_get_stock_qty(item_code, warehouse, batch_no=None):
+	frappe.has_permission("Item", "read", throw=True)
+	return get_stock_qty(item_code, warehouse, batch_no)
