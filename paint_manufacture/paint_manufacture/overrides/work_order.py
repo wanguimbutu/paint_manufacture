@@ -113,6 +113,7 @@ class CustomWorkOrder(WorkOrder):
 		self._pm_validate_for_completion()
 		self._pm_calculate_base_used()
 		self._pm_calculate_remaining()
+		self._pm_make_packaging_batches()
 
 		se_name = self._pm_make_stock_entry()
 		self.db_set("pm_paint_stock_entry", se_name)
@@ -301,6 +302,45 @@ class CustomWorkOrder(WorkOrder):
 		se.submit()
 		return se.name
 
+	def _pm_make_packaging_batches(self):
+		"""
+		For each packaged SKU that is batch-tracked and has a Description (the
+		colour produced), create a Batch named "<description>-<Work Order>-<date>"
+		and set it on the row. Rows that already have a Batch No keep it. Batch
+		names are unique, so a repeat within the same order/day gets -2, -3….
+		"""
+		for row in (_g(self, "pm_packaging_items") or []):
+			desc = (_g(row, "description") or "").strip()
+			if not desc or _g(row, "batch_no") or not row.finished_item:
+				continue
+			if not frappe.db.get_value("Item", row.finished_item, "has_batch_no"):
+				continue
+
+			# e.g. "Sky Blue-MFG-WO-2026-00012-01-12-2026" (British DD-MM-YYYY)
+			prod_date = frappe.utils.getdate(nowdate()).strftime("%d-%m-%Y")
+			base_id = f"{desc}-{self.name}-{prod_date}"
+			batch_id, n = base_id, 1
+			while frappe.db.exists("Batch", batch_id):
+				n += 1
+				batch_id = f"{base_id}-{n}"
+
+			batch = frappe.get_doc(
+				{
+					"doctype": "Batch",
+					"batch_id": batch_id,
+					"item": row.finished_item,
+					"description": desc,
+					"manufacturing_date": nowdate(),
+					"reference_doctype": "Work Order",
+					"reference_name": self.name,
+				}
+			)
+			batch.flags.ignore_permissions = True
+			batch.insert()
+
+			row.batch_no = batch.name
+			row.db_set("batch_no", batch.name)
+
 	def _pm_make_stock_entry(self):
 		"""
 		Stage 2 SE: consume base from WIP + additional/packaging materials,
@@ -380,19 +420,19 @@ class CustomWorkOrder(WorkOrder):
 					},
 				)
 
-			se.append(
-				"items",
-				{
-					"item_code": row.finished_item,
-					"qty": flt(row.packed_qty),
-					"uom": _g(row, "uom") or "Nos",
-					"stock_uom": _g(row, "uom") or "Nos",
-					"conversion_factor": 1,
-					"t_warehouse": _g(row, "target_warehouse") or fg_wh,
-					"batch_no": _g(row, "batch_no"),
-					"is_finished_item": 1,
-				},
-			)
+			fg_row = {
+				"item_code": row.finished_item,
+				"qty": flt(row.packed_qty),
+				"uom": _g(row, "uom") or "Nos",
+				"stock_uom": _g(row, "uom") or "Nos",
+				"conversion_factor": 1,
+				"t_warehouse": _g(row, "target_warehouse") or fg_wh,
+				"batch_no": _g(row, "batch_no"),
+				"is_finished_item": 1,
+			}
+			if _g(row, "description"):
+				fg_row["description"] = row.description
+			se.append("items", fg_row)
 
 		se.flags.ignore_permissions = True
 		se.save()
