@@ -1,0 +1,101 @@
+{
+ "actions": [],
+ "creation": "2026-12-01 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sec_loss",
+  "write_off_account",
+  "col_loss",
+  "write_off_cost_center",
+  "sec_quarantine",
+  "quarantine_warehouse"
+ ],
+ "fields": [
+  {
+   "fieldname": "sec_loss",
+   "fieldtype": "Section Break",
+   "label": "Production Losses",
+   "description": "Where damaged / failed production is booked when a PM Production Loss is submitted."
+  },
+  {
+   "fieldname": "write_off_account",
+   "fieldtype": "Link",
+   "label": "Production Loss Expense Account",
+   "options": "Account",
+   "description": "Expense account debited with the stock value written off, e.g. 'Production Losses / Batch Write-off'."
+  },
+  {
+   "fieldname": "col_loss",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "write_off_cost_center",
+   "fieldtype": "Link",
+   "label": "Production Loss Cost Center",
+   "options": "Cost Center"
+  },
+  {
+   "fieldname": "sec_quarantine",
+   "fieldtype": "Section Break",
+   "label": "Quarantine / Rework"
+  },
+  {
+   "fieldname": "quarantine_warehouse",
+   "fieldtype": "Link",
+   "label": "Quarantine Warehouse",
+   "options": "Warehouse",
+   "description": "Off-spec bulk that may still be salvaged is moved here. From here it can be blended into a new batch, filled, or written off."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Paint Manufacture",
+ "name": "PM Production Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1
+  },
+  {
+   "role": "Manufacturing Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1
+  },
+  {
+   "role": "Stock Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1
+  },
+  {
+   "role": "Manufacturing User",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1
+}
