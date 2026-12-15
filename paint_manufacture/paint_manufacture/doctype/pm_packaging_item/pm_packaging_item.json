@@ -20,7 +20,8 @@
   "packaging_material",
   "packaging_material_name",
   "packaging_qty",
-  "packaging_uom"
+  "packaging_uom",
+  "packaging_warehouse"
  ],
  "fields": [
   {
@@ -78,7 +79,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "container_size_litres × units_packed",
+   "description": "container_size_litres \u00d7 units_packed",
    "fieldname": "base_qty_used",
    "fieldtype": "Float",
    "in_list_view": 1,
@@ -129,12 +130,19 @@
    "label": "Packaging UOM",
    "options": "UOM",
    "read_only": 1
+  },
+  {
+   "fieldname": "packaging_warehouse",
+   "fieldtype": "Link",
+   "label": "Packaging Warehouse",
+   "options": "Warehouse",
+   "description": "Where the empty tins are taken from. Leave blank to use the tin's default warehouse (Item \u2192 Item Defaults)."
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-01 00:00:00.000000",
+ "modified": "2026-12-15 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Paint Manufacture",
  "name": "PM Packaging Item",

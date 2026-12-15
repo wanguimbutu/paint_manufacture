@@ -103,3 +103,46 @@ def get_production_settings():
 def validate_company_link(doctype, name, company, label):
 	if name and frappe.db.get_value(doctype, name, "company") != company:
 		frappe.throw(_("{0} {1} does not belong to company {2}.").format(label, frappe.bold(name), company))
+
+
+def get_packaging_warehouse(row, company, fallback=None):
+	"""
+	Warehouse to take a packaging row's empty containers from: the row's own
+	Packaging Warehouse, else the item's default warehouse for the company,
+	else the given fallback. Writes the choice back onto the row.
+	"""
+	wh = row.get("packaging_warehouse")
+	if not wh and row.get("packaging_material"):
+		from erpnext.stock.doctype.item.item import get_item_defaults
+
+		wh = (get_item_defaults(row.packaging_material, company) or {}).get("default_warehouse")
+	wh = wh or fallback
+	if wh and row.get("packaging_warehouse") != wh:
+		row.packaging_warehouse = wh
+		if row.get("name") and not row.is_new():
+			row.db_set("packaging_warehouse", wh)
+	return wh
+
+
+def validate_packaging_stock(rows, company, fallback=None):
+	"""Stop with a clear message if any empty containers are short in their warehouse."""
+	need = {}
+	for row in rows or []:
+		if not (row.get("packaging_material") and flt(row.get("packed_qty"))):
+			continue
+		wh = get_packaging_warehouse(row, company, fallback)
+		key = (row.packaging_material, wh)
+		need[key] = need.get(key, 0) + (flt(row.get("packaging_qty")) or flt(row.packed_qty))
+
+	short = []
+	for (item, wh), qty in need.items():
+		have = get_stock_qty(item, wh)
+		if qty > have + 1e-9:
+			short.append(_("{0}: need {1}, only {2} in {3}").format(frappe.bold(item), qty, have, frappe.bold(wh)))
+	if short:
+		frappe.throw(
+			"<br>".join(short)
+			+ "<br><br>"
+			+ _("Set the right <b>Packaging Warehouse</b> on the packaging rows, or move the containers there first."),
+			title=_("Not enough packaging"),
+		)
