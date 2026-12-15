@@ -19,8 +19,10 @@ from frappe.utils import flt, nowdate
 
 from paint_manufacture.paint_manufacture.production_utils import (
 	apply_sku_rates,
+	get_packaging_warehouse,
 	get_stock_qty,
 	make_packaging_batches,
+	validate_packaging_stock,
 )
 
 
@@ -54,6 +56,7 @@ class PMFillingOrder(Document):
 			)
 
 	def on_submit(self):
+		validate_packaging_stock(self.packaging_items, self.company, self.packaging_warehouse)
 		make_packaging_batches(self.packaging_items, self.doctype, self.name)
 		se_name = self._make_stock_entry()
 		self.db_set("stock_entry", se_name)
@@ -114,7 +117,7 @@ class PMFillingOrder(Document):
 						"uom": pkg_uom,
 						"stock_uom": pkg_uom,
 						"conversion_factor": 1,
-						"s_warehouse": self.packaging_warehouse,
+						"s_warehouse": get_packaging_warehouse(row, self.company, self.packaging_warehouse),
 					},
 				)
 			fg_uom = row.uom or frappe.db.get_value("Item", row.finished_item, "stock_uom")

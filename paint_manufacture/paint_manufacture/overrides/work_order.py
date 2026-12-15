@@ -31,9 +31,11 @@ from erpnext.manufacturing.doctype.work_order.work_order import WorkOrder
 
 from paint_manufacture.paint_manufacture.production_utils import (
 	apply_sku_rates,
+	get_packaging_warehouse,
 	get_production_settings,
 	get_stock_qty,
 	make_packaging_batches,
+	validate_packaging_stock,
 )
 
 
@@ -120,6 +122,7 @@ class CustomWorkOrder(WorkOrder):
 		self._pm_validate_for_completion()
 		self._pm_calculate_base_used()
 		self._pm_calculate_remaining()
+		validate_packaging_stock(_g(self, "pm_packaging_items") or [], self.company, self.source_warehouse)
 		self._pm_make_packaging_batches()
 
 		se_name = self._pm_make_stock_entry()
@@ -414,7 +417,7 @@ class CustomWorkOrder(WorkOrder):
 						"uom": _g(row, "packaging_uom") or "Nos",
 						"stock_uom": _g(row, "packaging_uom") or "Nos",
 						"conversion_factor": 1,
-						"s_warehouse": src_wh,
+						"s_warehouse": get_packaging_warehouse(row, self.company, src_wh),
 						"is_finished_item": 0,
 					},
 				)
