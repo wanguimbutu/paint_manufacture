@@ -30,7 +30,8 @@
    "in_list_view": 1,
    "label": "Finished Item",
    "options": "Item",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "finished_item.item_name",
@@ -38,14 +39,16 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Item Name",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "description": "Colour produced, e.g. Sky Blue. Batch-tracked items get a batch named after this.",
    "fieldname": "description",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Description (Colour)"
+   "label": "Description (Colour)",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "col_break_1",
@@ -57,14 +60,16 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Container Size (L)",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "packed_qty",
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Units Packed",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "finished_item.stock_uom",
@@ -72,7 +77,8 @@
    "fieldtype": "Link",
    "label": "UOM",
    "options": "UOM",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "col_break_2",
@@ -84,19 +90,22 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Base Used (L)",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "target_warehouse",
    "fieldtype": "Link",
    "label": "Target Warehouse",
-   "options": "Warehouse"
+   "options": "Warehouse",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "batch_no",
    "fieldtype": "Link",
    "label": "Batch No",
-   "options": "Batch"
+   "options": "Batch",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "sec_packaging",
@@ -108,20 +117,23 @@
    "fieldtype": "Link",
    "in_list_view": 0,
    "label": "Packaging Item",
-   "options": "Item"
+   "options": "Item",
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "packaging_material.item_name",
    "fieldname": "packaging_material_name",
    "fieldtype": "Data",
    "label": "Packaging Item Name",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "description": "Defaults to units_packed if blank",
    "fieldname": "packaging_qty",
    "fieldtype": "Float",
-   "label": "Packaging Qty"
+   "label": "Packaging Qty",
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "packaging_material.stock_uom",
@@ -129,20 +141,22 @@
    "fieldtype": "Link",
    "label": "Packaging UOM",
    "options": "UOM",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "packaging_warehouse",
    "fieldtype": "Link",
    "label": "Packaging Warehouse",
    "options": "Warehouse",
-   "description": "Where the empty tins are taken from. Leave blank to use the tin's default warehouse (Item \u2192 Item Defaults)."
+   "description": "Where the empty tins are taken from. Leave blank to use the tin's default warehouse (Item \u2192 Item Defaults).",
+   "allow_on_submit": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-17 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Paint Manufacture",
  "name": "PM Packaging Item",
