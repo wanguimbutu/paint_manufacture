@@ -25,7 +25,8 @@
    "in_list_view": 1,
    "label": "Item Code",
    "options": "Item",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "item_code.item_name",
@@ -33,7 +34,8 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Item Name",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "uom",
@@ -41,7 +43,8 @@
    "in_list_view": 1,
    "label": "UOM",
    "options": "UOM",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "col_break_1",
@@ -52,19 +55,22 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Qty",
-   "reqd": 1
+   "reqd": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "source_warehouse",
    "fieldtype": "Link",
    "label": "Source Warehouse",
-   "options": "Warehouse"
+   "options": "Warehouse",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "batch_no",
    "fieldtype": "Link",
    "label": "Batch No",
-   "options": "Batch"
+   "options": "Batch",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "is_blended_bulk",
@@ -72,7 +78,8 @@
    "label": "Blended Bulk",
    "default": "0",
    "in_list_view": 1,
-   "description": "Tick when this row is leftover / quarantined bulk paint blended into this batch. Its litres count toward the packed volume, so less new base is drawn from WIP."
+   "description": "Tick when this row is leftover / quarantined bulk paint blended into this batch. Its litres count toward the packed volume, so less new base is drawn from WIP.",
+   "allow_on_submit": 1
   },
   {
    "fieldname": "col_break_2",
@@ -81,7 +88,8 @@
   {
    "fieldname": "notes",
    "fieldtype": "Data",
-   "label": "Notes"
+   "label": "Notes",
+   "allow_on_submit": 1
   },
   {
    "fetch_from": "item_code.stock_uom",
@@ -90,7 +98,8 @@
    "hidden": 1,
    "label": "Stock UOM",
    "options": "UOM",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   },
   {
    "default": "1",
@@ -98,13 +107,14 @@
    "fieldtype": "Float",
    "hidden": 1,
    "label": "Conversion Factor",
-   "read_only": 1
+   "read_only": 1,
+   "allow_on_submit": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-01 00:00:00.000000",
+ "modified": "2026-12-17 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Paint Manufacture",
  "name": "PM Additional Material",
